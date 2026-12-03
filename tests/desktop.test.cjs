@@ -3,6 +3,38 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const { deliverTranscript, typeText } = require('../src/desktop.cjs');
+const { NativePanel } = require('../src/native-panel.cjs');
+
+function nativeFixture(t, options = {}) {
+  const child = new EventEmitter();
+  let killed = false;
+  Object.assign(child, { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => { killed = true; } });
+  const panel = new NativePanel({ ...options, spawnProcess: () => child });
+  t.after(() => panel.stop());
+  return { panel, child, killed: () => killed };
+}
+test('native recorder forwards only Finish/Cancel and keeps status text on its pipe', async t => {
+  const { panel, child } = nativeFixture(t);
+  const actions = [];
+  panel.on('finish', () => actions.push('finish'));
+  panel.on('cancel', () => actions.push('cancel'));
+  const started = panel.start(); child.stdout.write('{"ready":true}\n');
+  assert.equal(await started, true);
+  panel.send({ state: { phase: 'recording', partialText: 'नमस्ते' } });
+  assert.equal(JSON.parse(child.stdin.read().toString()).state.partialText, 'नमस्ते');
+  child.stdout.write('{"action":"finish"}\n{"action":"show-main"}\n{"action":"cancel"}\n');
+  assert.deepEqual(actions, ['finish', 'cancel']);
+  child.emit('close', 1);
+  assert.equal(panel.ready, false);
+});
+test('native recorder startup failure and timeout release the child', async t => {
+  const first = nativeFixture(t);
+  const started = first.panel.start(); first.child.emit('error', new Error('missing Python'));
+  assert.equal(await started, false);
+  const second = nativeFixture(t, { startupTimeout: 5 });
+  assert.equal(await second.panel.start(), false);
+  assert.equal(second.killed(), true);
+});
 
 function fixture(overrides = {}) {
   const copied = [], typed = [];

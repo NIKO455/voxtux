@@ -89,7 +89,7 @@ def main():
         run(['podman', 'build', '-f', str(ROOT / 'Containerfile.desktop'), '-t', IMAGE, str(ROOT)])
         return
     options = sys.argv[1:]
-    test_scripts = {'--test-recording': 'test-container-desktop.mjs', '--test-desktop': 'test-desktop.mjs', '--test-audio': 'test-audio.mjs'}
+    test_scripts = {'--test-recording': 'test-container-desktop.mjs', '--test-desktop': 'test-desktop.mjs', '--test-audio': 'test-audio.mjs', '--test-pointer': 'test-recorder-pointer.mjs'}
     if len(options) == 1 and options[0] in test_scripts:
         with tempfile.TemporaryDirectory(prefix='voxtux-container-test-') as profile:
             run(['podman', 'run', '--rm', '--name', 'voxtux-desktop-test',
@@ -100,7 +100,7 @@ def main():
                  '--entrypoint', 'node', IMAGE, 'scripts/' + test_scripts[options[0]]])
         return
     if any(arg not in ('--background', '--toggle', '--quit') for arg in options):
-        raise RuntimeError('Usage: voxtux-container [--build|--background|--toggle|--quit|--test-recording|--test-desktop|--test-audio]')
+        raise RuntimeError('Usage: voxtux-container [--build|--background|--toggle|--quit|--test-recording|--test-desktop|--test-audio|--test-pointer]')
     runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
     with (runtime / 'voxtux-launch.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

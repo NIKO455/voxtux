@@ -1,12 +1,12 @@
 * { box-sizing: border-box; }
 body { margin: 0; padding: 0 8px 8px; background: transparent; color: #fff; font-family: system-ui, sans-serif; user-select: none; }
 .pill { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 8px; background: #171717fa; border: 1px solid #ffffff15; border-radius: 22px; box-shadow: 0 3px 7px #0004; }
-button { flex: none; display: grid; place-items: center; width: 24px; height: 30px; padding: 0; border: 0; background: transparent; color: #dddde0; cursor: pointer; -webkit-app-region: no-drag; }
+button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: #dddde0; cursor: pointer; -webkit-app-region: no-drag; }
 .button-face { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #ededee; color: #1b1c1e; transition: background .16s ease-out; }
 button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-#cancel { width: 22px; border-radius: 50%; }
-#cancel:hover { background: #ffffff10; color: #fff; }
-button:hover:not(:disabled) .button-face { background: #fff; }
+#cancel .button-face { background: #ffffff0b; color: #dddde0; }
+#cancel:hover .button-face { background: #ffffff19; color: #fff; }
+#stop:hover:not(:disabled) .button-face { background: #fff; }
 button:focus-visible { outline: 1px solid white; outline-offset: 1px; border-radius: 7px; }
 button:disabled { cursor: wait; opacity: .6; }
 body[data-phase="starting"] #stop svg,

@@ -7,7 +7,7 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGM
 
 FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 python3-venv libgomp1 pipewire-bin pulseaudio-utils wtype systemd dbus \
+    python3 python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0 libgomp1 pipewire-bin pulseaudio-utils wtype systemd dbus \
     libgtk-3-0 libnss3 libasound2 libxss1 libgbm1 libdrm2 libatk-bridge2.0-0 \
     libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libxfixes3 libxkbcommon0 \
     libpango-1.0-0 libcairo2 libcups2 fonts-dejavu-core xdotool \
@@ -30,7 +30,7 @@ COPY assets/ assets/
 COPY scripts/ scripts/
 COPY tests/ tests/
 COPY voxtux ./
-ENV VOXTUX_CONTAINER=1 HOME=/home/voxtux PYTHONDONTWRITEBYTECODE=1 \
+ENV VOXTUX_CONTAINER=1 VOXTUX_NATIVE_PANEL=1 HOME=/home/voxtux PYTHONDONTWRITEBYTECODE=1 \
     WHISPER_ENGINE=/usr/local/bin/whisper-cli WHISPER_MODEL=/models/ggml-base.bin WHISPER_SAMPLE=/samples/jfk.wav \
     OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
 USER 1000:1000

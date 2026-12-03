@@ -6,6 +6,7 @@ VoxTux keeps the desktop integration on the host and can isolate speech recognit
 
 - `src/main.cjs` owns Electron windows, the tray, trusted IPC handlers, model readiness, settings, session checks, and transcript delivery.
 - `src/preload.cjs` exposes only the permitted actions and status events to renderers. `src/ui/` contains the dashboard and compact recorder. Audio capture does not use browser microphone permissions.
+- In the Podman Wayland app, `src/native-panel.cjs` supervises `src/native-panel.py`, a GTK layer-shell recorder. Status arrives over stdin; only Finish/Cancel actions return over stdout. Keyboard interactivity is disabled, so clicking the overlay preserves the destination's keyboard focus. The Electron recorder remains the fallback for the native desktop build and renderer tests.
 - `src/core.cjs` owns recording/transcription state, WAV validation, live previews, history persistence, cancellation, and speech-backend selection.
 - `src/parakeet-worker.cjs` owns a single resident Docker worker. It serializes requests, prioritizes final work, rejects cancelled/stale responses, handles timeouts, and removes its own container on shutdown.
 - `src/parakeet.py` loads sherpa-onnx once in worker mode. It accepts length-framed WAV requests and returns JSON-line responses. Its reader can receive cancellation while a decoding thread runs; cancellation is checked between bounded segments.

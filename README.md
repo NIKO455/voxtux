@@ -11,7 +11,7 @@ VoxTux is an open-source voice dictation app for Linux. Double tap Alt, speak, a
 
 **Status:** early desktop preview, tested on Pop!_OS 24.04 with COSMIC and Wayland. Other Linux desktops are welcome testing targets; automatic insertion and global shortcuts depend on compositor support. This is source you can build, not a packaged `.deb` or AppImage release yet.
 
-**Known desktop limitation:** the latest native mouse-automation runs on COSMIC intermittently lose focus or fail to activate the recorder's Finish button. Keyboard stop and insertion passed in those runs. Until this is resolved, prefer the recording shortcut to finish, keep the destination field focused, and use manual paste if insertion does not complete. The full desktop suite is not currently claimed as consistently passing; see [testing status](docs/TESTING.md#current-standalone-verification).
+**Recorder on COSMIC:** the Podman app uses a native Wayland overlay for reliable mouse controls without taking keyboard focus. Physical ✓ and × clicks and automatic insertion have passed against a native test text field. The older Electron/XWayland overlay still has focus and pointer limitations; see [testing status](docs/TESTING.md#whole-app-podman-verification).
 
 VoxTux began as an independent Linux adaptation of [VoiceInk by Pax](https://github.com/Beingpax/VoiceInk). Its design and workflow are credited to that project. VoxTux is maintained by [Bhupendra Kathayat](https://github.com/NIKO455), welcomes contributions, and is not an official VoiceInk release. See [NOTICE.md](NOTICE.md) for provenance.
 

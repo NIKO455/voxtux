@@ -100,7 +100,7 @@ try {
     const rect = document.getElementById(id).getBoundingClientRect(); return { x: rect.x, right: rect.right, width: rect.width };
   }));
   assert.ok(layout.every((rect, index) => !index || rect.x >= layout[index - 1].right), 'Cancel, waveform, words, time, and confirm follow the reference order');
-  assert.ok(layout[0].width <= 24 && layout[4].width <= 24, 'Compact controls');
+  assert.ok(layout[0].width === 32 && layout[4].width === 32, 'Equal, easy-to-click controls');
   await until(() => app.evaluate(() => global.voxtuxTest.service.state.elapsed >= 0.6), 'audio graph ready');
   player = spawn('pw-play', ['--target', sink, (process.env.WHISPER_SAMPLE || path.join(root, '.runtime/whisper.cpp/samples/jfk.wav'))]);
   const previewStarted = Date.now();

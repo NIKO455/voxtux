@@ -80,8 +80,11 @@ After building the desktop image, the launcher exposes isolated tests:
 ./voxtux-container --test-recording
 ./voxtux-container --test-audio
 ./voxtux-container --test-desktop
+./voxtux-container --test-pointer
 ```
 
 The recording and desktop tests need writable `/dev/uinput` for a disposable test keyboard. The recording test checks actual keyboard events through the listener and active-session check, PipeWire capture from a private sink, live preview, final Parakeet recognition, Cancel, a renderer-level Finish click without dashboard activation, double-Ctrl customization, and bundled Whisper. It does not type into a real user document. The desktop test separately checks native destination focus, physical pointer actions, and automatic insertion; its assertions are retained.
 
-On Pop!_OS/COSMIC with rootless Podman 4.9.3, the container recording test passed. One fixture produced live text after 2.36 seconds and a final saved result 1.18 seconds after stopping. Keyboard-device access, the configured system microphone, and the active/unlocked session were also detected inside the container. The full insertion test failed to activate its temporary target window, so automatic insertion and native mouse activation are **not verified for the Podman mode**. Unit tests verify insertion behavior but do not substitute for the native desktop test.
+On Pop!_OS/COSMIC with rootless Podman 4.9.3, the container recording test passed. One fixture produced live text after 2.36 seconds and a final saved result 1.18 seconds after stopping. Keyboard-device access, the configured system microphone, and the active/unlocked session were also detected inside the container. The older Electron/XWayland insertion test failed to activate its temporary target window; it is retained to track that backend.
+
+The Podman app now uses the native GTK layer-shell recorder. `--test-pointer` uses real uinput pointer events and a temporary native Wayland text field. It verifies ✓ ends capture and inserts the exact final transcript while preserving keyboard focus, and × cancels/hides without another history entry or insertion. This passed on the tested COSMIC session, with about 1.48 seconds from native ✓ click to insertion. It does not establish reliability in every application or compositor. This test briefly takes over a monitor and pointer; run it only while nobody is typing or moving the mouse. All audio is a public fixture routed through a private sink, and its profile is disposable.

@@ -6,6 +6,7 @@ const { execFile } = require('node:child_process');
 const { Store, Dictation } = require('./core.cjs');
 const { AltShortcut, deliverTranscript } = require('./desktop.cjs');
 const { CosmicShortcut, shortcutLabel } = require('./shortcuts.cjs');
+const { NativePanel } = require('./native-panel.cjs');
 
 const root = path.resolve(__dirname, '..');
 const testing = process.env.VOXTUX_TEST === '1';
@@ -18,6 +19,7 @@ let mainWindow, panel, service, store, hideTimer, shortcut, tray, dockerTimer;
 let quitting = false, delivering = false, deliveryEpoch = 0, startPending = false;
 let recorderDisplayId;
 let cosmicShortcut;
+let nativePanel;
 const recorderSize = { width: 456, height: 48 };
 const shellQuote = value => `'${value.replace(/'/g, `'\\''`)}'`;
 const command = `${shellQuote(process.env.VOXTUX_HOST_LAUNCHER || path.join(root, 'voxtux'))} --toggle`;
@@ -134,9 +136,12 @@ else {
       send('status', state);
       if (!desktopEnabled) return;
       clearTimeout(hideTimer);
+      if (nativePanel?.ready) {
+        nativePanel.send({ state, settings: store.value.settings });
+        return;
+      }
       if (state.phase !== 'idle') {
-        if (!panel.isVisible()) positionPanel();
-        panel.showInactive();
+        if (!panel.isVisible()) { positionPanel(); panel.showInactive(); }
       }
       else hideTimer = setTimeout(() => { if (!panel.isDestroyed()) panel.hide(); }, state.message ? 3000 : 0);
     });
@@ -206,6 +211,15 @@ else {
     handle('data-folder', () => shell.openPath(app.getPath('userData')));
     handle('microphone', () => new Promise(resolve => execFile('pactl', ['get-default-source'], { timeout: 3000 }, (error, stdout) => resolve(error ? 'System default microphone' : stdout.trim()))));
     await Promise.all([mainWindow.loadFile(path.join(__dirname, 'ui/index.html')), panel.loadFile(path.join(__dirname, 'ui/panel.html'))]);
+    if (desktopEnabled && process.env.VOXTUX_NATIVE_PANEL === '1' && (!testing || process.env.VOXTUX_TEST_NATIVE_PANEL === '1') && process.env.XDG_SESSION_TYPE === 'wayland') {
+      nativePanel = new NativePanel();
+      nativePanel.on('finish', () => void service.stop());
+      nativePanel.on('cancel', () => { deliveryEpoch++; service.cancel(); });
+      if (!await nativePanel.start()) throw new Error('The native recorder could not start. Rebuild the VoxTux desktop container.');
+      nativePanel.on('closed', () => {
+        if (!quitting) { service.cancel(); service.update({ phase: 'error', message: 'The recorder closed unexpectedly. Restart VoxTux to restore its controls.' }); }
+      });
+    }
     if (desktopEnabled) {
       // At login the app can become ready before Docker Desktop finishes booting.
       dockerTimer = setInterval(async () => {
@@ -230,9 +244,9 @@ else {
     if (!testing) void service.prepare().catch(() => {});
     if (process.argv.includes('--toggle')) await toggle();
     else if (!process.argv.includes('--background')) mainWindow.show();
-    if (testing) global.voxtuxTest = { service, store, snapshot, shortcut, toggle };
+    if (testing) global.voxtuxTest = { service, store, snapshot, shortcut, toggle, nativePanel };
   }).catch(error => { dialog.showErrorBox('VoxTux could not start', error.message); app.quit(); });
-  app.on('before-quit', () => { quitting = true; deliveryEpoch++; clearTimeout(hideTimer); clearInterval(dockerTimer); shortcut?.stop(); service?.dispose(); tray?.destroy(); if (testing) { try { cosmicShortcut?.apply({ mode: 'double-alt' }); } catch {} } });
+  app.on('before-quit', () => { quitting = true; deliveryEpoch++; clearTimeout(hideTimer); clearInterval(dockerTimer); shortcut?.stop(); service?.dispose(); nativePanel?.stop(); tray?.destroy(); if (testing) { try { cosmicShortcut?.apply({ mode: 'double-alt' }); } catch {} } });
   process.on('SIGTERM', () => app.quit());
   app.on('window-all-closed', () => app.quit());
 }
