@@ -1,0 +1,30 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { CosmicShortcut, validateShortcut, entries } = require('../src/shortcuts.cjs');
+test('shortcut validation accepts Super combinations and rejects unsafe or unmodified keys', () => {
+  assert.deepEqual(validateShortcut({ mode: 'custom', modifiers: ['Super', 'Alt', 'Super'], key: 'd' }), { mode: 'custom', modifiers: ['Alt', 'Super'], key: 'd' });
+  for (const value of [{ mode: 'custom', modifiers: [], key: 'd' }, { mode: 'custom', modifiers: ['Shift'], key: 'd' }, { mode: 'custom', modifiers: ['Super'], key: '"; malicious' }]) assert.throws(() => validateShortcut(value), /Choose/);
+});
+test('COSMIC binding edits preserve unrelated shortcuts, reject conflicts, and can roll back', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'voxtux-shortcuts-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const file = path.join(folder, 'custom'), defaults = path.join(folder, 'defaults');
+  const original = '{\n// another app\n(modifiers: [Super], key: "v", description: Some("Clipboard, (items)")): Spawn("clipboard"),\n}\n';
+  fs.writeFileSync(file, original);
+  fs.writeFileSync(defaults, '{(modifiers: [Super], key: "space"): System(InputSourceSwitch),}');
+  const manager = new CosmicShortcut({ file, defaults, command: "'/home/user/Voice Ink/voxtux' --toggle" });
+  const custom = validateShortcut({ mode: 'custom', modifiers: ['Super', 'Alt'], key: 'd' });
+  const rollback = manager.apply(custom);
+  assert.equal(entries(fs.readFileSync(file, 'utf8')).length, 2);
+  assert.ok(fs.readFileSync(file, 'utf8').includes(entries(original)[0]));
+  manager.apply(custom); assert.equal(entries(fs.readFileSync(file, 'utf8')).length, 2);
+  const before = fs.readFileSync(file, 'utf8');
+  for (const key of ['space', 'v']) assert.throws(() => manager.apply({ mode: 'custom', modifiers: ['Super'], key }), /already used/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  rollback(); assert.equal(fs.readFileSync(file, 'utf8'), original);
+  manager.apply(custom); manager.apply({ mode: 'double-alt' });
+  assert.deepEqual(entries(fs.readFileSync(file, 'utf8')), entries(original));
+});

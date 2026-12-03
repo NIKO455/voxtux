@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0 8px 8px; background: transparent; color: #fff; font-family: system-ui, sans-serif; user-select: none; }
+.pill { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 8px; background: #171717fa; border: 1px solid #ffffff15; border-radius: 22px; box-shadow: 0 3px 7px #0004; }
+button { flex: none; display: grid; place-items: center; width: 24px; height: 30px; padding: 0; border: 0; background: transparent; color: #dddde0; cursor: pointer; -webkit-app-region: no-drag; }
+.button-face { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #ededee; color: #1b1c1e; transition: background .16s ease-out; }
+button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#cancel { width: 22px; border-radius: 50%; }
+#cancel:hover { background: #ffffff10; color: #fff; }
+button:hover:not(:disabled) .button-face { background: #fff; }
+button:focus-visible { outline: 1px solid white; outline-offset: 1px; border-radius: 7px; }
+button:disabled { cursor: wait; opacity: .6; }
+body[data-phase="starting"] #stop svg,
+body[data-phase="stopping"] #stop svg,
+body[data-phase="transcribing"] #stop svg { display: none; }
+body[data-phase="starting"] #stop .button-face::after,
+body[data-phase="stopping"] #stop .button-face::after,
+body[data-phase="transcribing"] #stop .button-face::after { content: ''; width: 11px; height: 11px; border: 1.5px solid #2223; border-top-color: #222; border-radius: 50%; animation: spin .8s linear infinite; }
+#label { flex: 1; min-width: 0; overflow: hidden; color: #b8b8be; font-size: 12px; line-height: 18px; font-weight: 400; white-space: nowrap; }
+#label.overflowing { mask-image: linear-gradient(to right, transparent, #000 12px, #000); }
+#bars { flex: none; width: 38px; display: flex; align-items: center; gap: 2px; height: 17px; overflow: hidden; }
+#bars i { flex: 0 0 2px; height: 3px; background: #cacacf; border-radius: 2px; transition: height .09s; }
+#time { flex: none; min-width: 28px; color: #b8b8be; font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }

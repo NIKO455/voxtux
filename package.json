@@ -1,0 +1,31 @@
+{
+  "name": "voxtux-linux",
+  "productName": "VoxTux",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline voice dictation for Linux, with live text, automatic insertion, and customizable shortcuts.",
+  "author": "Bhupendra Kathayat (NIKO455)",
+  "repository": { "type": "git", "url": "https://github.com/NIKO455/voxtux.git" },
+  "homepage": "https://github.com/NIKO455/voxtux#readme",
+  "bugs": { "url": "https://github.com/NIKO455/voxtux/issues" },
+  "engines": { "node": ">=24 <25" },
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "./voxtux",
+    "setup": "node scripts/setup.mjs",
+    "setup:parakeet": "node scripts/setup-parakeet.mjs",
+    "install:desktop": "node scripts/install-desktop.cjs",
+    "assets": "node scripts/render-icon.mjs",
+    "test": "node --test --test-isolation=none tests/core.test.cjs tests/desktop.test.cjs tests/worker.test.cjs tests/shortcuts.test.cjs tests/install.test.cjs && python3 -B tests/test_shortcut.py",
+    "test:integration": "node --test --test-isolation=none tests/integration.test.cjs",
+    "test:ui": "node scripts/smoke.mjs",
+    "test:audio": "node scripts/test-audio.mjs",
+    "test:desktop": "node scripts/test-desktop.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "playwright": "1.65.2"
+  }
+}

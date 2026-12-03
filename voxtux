@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+VOXTUX_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ ! -x "$VOXTUX_DIR/node_modules/electron/dist/electron" ]; then
+  printf '%s\n' 'Run npm ci and npm run setup in the VoxTux repository first.' >&2
+  exit 1
+fi
+unset ELECTRON_RUN_AS_NODE
+# COSMIC currently focuses a newly mapped native Wayland panel even when
+# Electron requests showInactive/focusable:false. XWayland honors that request,
+# preserving the user's text cursor while the recorder is visible.
+case "${XDG_CURRENT_DESKTOP:-}" in
+  *COSMIC*|*cosmic*)
+    if [ "${XDG_SESSION_TYPE:-}" = wayland ] && [ -n "${DISPLAY:-}" ]; then
+      exec "$VOXTUX_DIR/node_modules/electron/dist/electron" --ozone-platform=x11 "$VOXTUX_DIR" "$@"
+    fi
+    ;;
+esac
+exec "$VOXTUX_DIR/node_modules/electron/dist/electron" "$VOXTUX_DIR" "$@"

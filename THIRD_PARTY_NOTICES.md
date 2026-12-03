@@ -1,0 +1,17 @@
+# Third-party components
+
+VoxTux's GPL-3.0-only license does not relicense separately downloaded third-party software or model weights. This repository contains source and setup scripts; `node_modules/`, `.runtime/`, and built Docker images are not committed.
+
+- **VoiceInk by Pax and contributors:** design, source, and workflow reference; GPLv3. [Source](https://github.com/Beingpax/VoiceInk), [upstream notice](LICENSES/VoiceInk-LICENSE.txt), [adaptation provenance](NOTICE.md).
+- **whisper.cpp by the ggml authors:** MIT. Setup pins v1.8.3, commit `2eeeba56e9edd762b4b38467bab96c2517163158`. [Source and license](https://github.com/ggml-org/whisper.cpp/tree/v1.8.3). Its license is retained in the downloaded checkout and copied into the Whisper Docker image.
+- **Whisper models by OpenAI:** MIT. The downloaded multilingual Base model is a GGML conversion distributed by the whisper.cpp project. [Original model/license](https://github.com/openai/whisper), [conversion source](https://huggingface.co/ggerganov/whisper.cpp). Setup verifies its SHA-256; it does not modify the model.
+- **NVIDIA Parakeet TDT 0.6B V3:** CC BY 4.0. [NVIDIA model card and attribution](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), [license terms](https://creativecommons.org/licenses/by/4.0/). We download the INT8 ONNX conversion published by the sherpa-onnx project at [csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8), revision `ed5d745623472f97cfc2e6c2916ee248798fc5a8`. Conversion and quantization were performed upstream; VoxTux does not alter the downloaded weights. The export's README is retained in `.runtime/models/parakeet-v3/` and in the Docker image. Redistributors must preserve required attribution, identify changes, and include the applicable license information.
+- **sherpa-onnx and sherpa-onnx-core 2.0.3:** Apache-2.0. [Source/license](https://github.com/k2-fsa/sherpa-onnx). Their installed distribution metadata and notices remain in the Python environment.
+- **NumPy 2.2.6:** BSD-3-Clause, with additional notices for bundled components. [License](https://numpy.org/doc/stable/license.html). Preserve the wheel's license files when redistributing it.
+- **Electron:** MIT, with additional Chromium and third-party licenses in the Electron distribution. [License](https://github.com/electron/electron/blob/main/LICENSE). Keep `LICENSE` and `LICENSES.chromium.html` with binary distributions.
+- **Playwright:** Apache-2.0. [License](https://github.com/microsoft/playwright/blob/main/LICENSE). Used for development and tests.
+- **Node.js, Python, Linux distribution packages, ONNX Runtime, and transitive dependencies:** retain their own licenses. Consult the installed package metadata and included notices when assembling binary or container distributions. Exact npm dependencies and integrity hashes are recorded in `package-lock.json`; Python versions are recorded in `requirements-parakeet.txt`.
+
+Test speech is fetched with upstream model/engine sources and is not included in this Git repository. Published UI screenshots use only temporary test profiles and public fixture speech, not a user's dictation history.
+
+If you publish binaries or containers, include applicable licenses and notices, provide corresponding VoxTux source as required by GPLv3, and separately satisfy model and dependency licenses. This document is a component guide, not a replacement for those licenses.

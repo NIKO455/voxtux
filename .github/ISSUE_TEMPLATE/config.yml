@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Private vulnerability report
+    url: https://github.com/NIKO455/voxtux/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.
+  - name: Usage questions and ideas
+    url: https://github.com/NIKO455/voxtux/discussions
+    about: Discuss setup, desktop support, and possible contributions.

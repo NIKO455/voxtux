@@ -1,0 +1,57 @@
+services:
+  parakeet:
+    build:
+      context: .
+      dockerfile: Dockerfile.parakeet
+      target: parakeet
+    image: voxtux-parakeet:0.2.0
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2g
+    cpus: 4
+    pids_limit: 96
+    stdin_open: true
+  engine:
+    build:
+      context: .
+      target: engine
+    image: voxtux-engine:0.1.0
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    cpus: 4
+    pids_limit: 64
+    stdin_open: true
+  parakeet-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.parakeet
+      target: tests
+    image: voxtux-parakeet-tests:0.2.0
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2g
+    cpus: 4
+    pids_limit: 96
+    tmpfs:
+      - /tmp:mode=1777
+  tests:
+    build:
+      context: .
+      target: tests
+    image: voxtux-tests:0.1.0
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    cpus: 4
+    pids_limit: 64
+    tmpfs:
+      - /tmp:mode=1777

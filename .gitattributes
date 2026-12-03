@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.svg text
+# Preserve the upstream license notice verbatim, including its final space.
+LICENSES/VoiceInk-LICENSE.txt whitespace=-blank-at-eol

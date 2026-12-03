@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>VoxTux</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><img src="../../assets/icon.svg" alt=""><div>VoxTux<span>VOICE TO TEXT</span></div></div>
+    <nav id="navigation" aria-label="Main navigation"></nav>
+    <div class="sidebar-bottom"><div class="private-label"><span class="dot"></span> On-device & private</div><p>Your words stay with you.</p><button data-page="settings" class="settings-link">Settings <span>⌘</span></button></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><span id="breadcrumb">Workspace / Dashboard</span><span class="offline-badge"><span class="dot"></span> Offline transcription</span></header>
+    <main id="content"></main>
+    <footer class="recordbar"><div class="record-status"><span id="status-dot" class="dot"></span><div><strong id="status-title">Ready when you are</strong><span id="status-detail">Whisper Base · On your device</span></div></div><div id="meter" class="meter" aria-hidden="true"></div><span id="elapsed">0:00</span><button id="cancel" class="icon-button hidden" title="Cancel recording" aria-label="Cancel recording">×</button><button id="record-button" class="primary">Start recording</button></footer>
+  </div>
+  <div id="toast" role="status" class="toast hidden"></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

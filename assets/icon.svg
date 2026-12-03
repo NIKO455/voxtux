@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>VoxTux microphone</title>
+  <rect width="256" height="256" rx="56" fill="#102a32"/>
+  <rect x="96" y="44" width="64" height="112" rx="32" fill="#f4faf8"/>
+  <path d="M112 83v34m16-47v60m16-47v34" stroke="#10a88a" stroke-width="7" stroke-linecap="round"/>
+  <path d="M74 127v5a54 54 0 0 0 108 0v-5M128 186v25" fill="none" stroke="#62dfc1" stroke-width="11" stroke-linecap="round"/>
+  <path d="M105 213h46" stroke="#ffcf65" stroke-width="12" stroke-linecap="round"/>
+</svg>

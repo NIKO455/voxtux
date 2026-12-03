@@ -1,0 +1,22 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { install, desktopEntry } = require('../scripts/install-desktop.cjs');
+test('desktop installation is scoped to its own entry and autostart is opt-in', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'voxtux-install-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'assets'));
+  fs.writeFileSync(path.join(root, 'voxtux'), '#!/bin/sh\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(root, 'assets/icon.png'), 'fixture');
+  const options = { root, data: path.join(root, 'data'), config: path.join(root, 'config') };
+  const files = install(options);
+  assert.equal(files.length, 1);
+  assert.equal(fs.existsSync(path.join(options.config, 'autostart')), false);
+  assert.match(fs.readFileSync(files[0], 'utf8'), /Name=VoxTux/);
+  const all = install({ ...options, autostart: true });
+  assert.match(fs.readFileSync(all[1], 'utf8'), /--background/);
+  assert.throws(() => desktopEntry('/tmp/path\nExec=bad'), /newline/);
+  assert.throws(() => desktopEntry('/tmp/100% voice'), /percent sign/);
+});

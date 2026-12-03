@@ -1,0 +1,32 @@
+name: Bug report
+description: Report reproducible behavior in VoxTux.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: "Please remove private transcripts and credentials. Report vulnerabilities through the Security tab, not this public form."
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Distribution/version, desktop/compositor, X11/Wayland, CPU, VoxTux commit, model/backend, Node version, and Docker version if applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the destination app and shortcut if this concerns insertion or recording.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized logs or screenshots
+      description: Use a temporary profile and non-sensitive speech. Do not attach history.json or model files.
