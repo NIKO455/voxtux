@@ -53,7 +53,7 @@ jobs:
           python3 - <<'PY'
           import ast
           from pathlib import Path
-          for folder in ('src', 'tests'):
+          for folder in ('src', 'tests', 'scripts'):
               for source in Path(folder).glob('*.py'):
                   ast.parse(source.read_text(), filename=str(source))
           PY

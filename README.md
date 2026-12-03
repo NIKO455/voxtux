@@ -82,6 +82,20 @@ npm run install:desktop -- --autostart
 
 The installer writes only VoxTux's desktop entry and, when requested, its autostart entry. It does not install system packages or change device permissions. Run it again if you move the checkout. Close an older VoiceInk Linux prototype before running VoxTux, so two apps do not respond to the same shortcut. Their history folders are separate; migration is currently manual.
 
+### Whole app in Podman
+
+The desktop UI, Parakeet V3, Whisper, and audio tools can run together in a rootless Podman container. Docker is not required, and the app does not start nested containers. After the source/model setup above:
+
+```sh
+./voxtux-container --build
+./voxtux-container
+npm run install:desktop -- --container --autostart
+```
+
+Use `./voxtux-container --quit` to stop it. The menu entry and autostart use the same container launcher; repeated launches reuse one running app. After changing app source, rebuild the image, quit, and start again. History persists in `~/.config/VoxTux` outside the container.
+
+This mode targets Pop!_OS/COSMIC on Wayland with rootless Podman and the `crun` runtime. It shares desktop display/audio sockets, desktop D-Bus connections, readable keyboard devices, and the COSMIC shortcut configuration needed by these features. It does not mount your whole home or a Docker/Podman API socket. The container has no network at runtime. Desktop access means this is not an isolation boundary against a malicious GUI app. See [Podman's device and supplementary-group documentation](https://docs.podman.io/en/latest/markdown/podman-run.1.html) and [container details](docs/CONTAINER.md).
+
 ## Dictate
 
 1. Place your cursor in the destination text field.

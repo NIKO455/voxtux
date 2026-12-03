@@ -71,3 +71,17 @@ Before initial publication, a fresh checkout setup built the pinned local engine
 The complete native desktop suite is **not consistently passing** on the current COSMIC test session. Some runs lose destination focus when the recorder appears; others preserve focus and successfully insert via the keyboard, but an injected native mouse click does not trigger Finish even when XWayland reports the pointer over the recorder. The exact compositor/input cause remains unresolved. Renderer-level button tests pass, which does not establish native pointer reliability. The tests retain their assertions and diagnostics rather than silently skipping these failures.
 
 Prefer the recording shortcut for finishing in this preview. Check the destination app and compositor before relying on automatic insertion. Improved COSMIC focus/pointer handling and reproducible desktop automation are tracked as early priorities in the roadmap.
+
+## Whole-app Podman verification
+
+After building the desktop image, the launcher exposes isolated tests:
+
+```sh
+./voxtux-container --test-recording
+./voxtux-container --test-audio
+./voxtux-container --test-desktop
+```
+
+The recording and desktop tests need writable `/dev/uinput` for a disposable test keyboard. The recording test checks actual keyboard events through the listener and active-session check, PipeWire capture from a private sink, live preview, final Parakeet recognition, Cancel, a renderer-level Finish click without dashboard activation, double-Ctrl customization, and bundled Whisper. It does not type into a real user document. The desktop test separately checks native destination focus, physical pointer actions, and automatic insertion; its assertions are retained.
+
+On Pop!_OS/COSMIC with rootless Podman 4.9.3, the container recording test passed. One fixture produced live text after 2.36 seconds and a final saved result 1.18 seconds after stopping. Keyboard-device access, the configured system microphone, and the active/unlocked session were also detected inside the container. The full insertion test failed to activate its temporary target window, so automatic insertion and native mouse activation are **not verified for the Podman mode**. Unit tests verify insertion behavior but do not substitute for the native desktop test.

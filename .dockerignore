@@ -1,6 +1,12 @@
 **
 !Dockerfile
 !Dockerfile.parakeet
+!Containerfile.desktop
+!package.json
+!package-lock.json
+!voxtux
+!assets/
+!assets/**
 !requirements-parakeet.txt
 !LICENSE
 !NOTICE.md
@@ -9,11 +15,14 @@
 !LICENSES/**
 !scripts/
 !scripts/install-desktop.cjs
+!scripts/*.mjs
+!scripts/*.py
 !src/
 !src/core.cjs
 !src/**
 !tests/
 !tests/*.cjs
+!tests/*.py
 !.runtime/
 !.runtime/whisper.cpp/
 !.runtime/whisper.cpp/**

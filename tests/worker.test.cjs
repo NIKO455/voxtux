@@ -4,9 +4,9 @@ const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const { ParakeetWorker } = require('../src/parakeet-worker.cjs');
 const tick = () => new Promise(resolve => setImmediate(resolve));
-function fixture(t) {
+function fixture(t, embedded = null) {
   const children = [];
-  const worker = new ParakeetWorker({ spawnProcess: (command, args) => {
+  const worker = new ParakeetWorker({ embedded, spawnProcess: (command, args) => {
     const child = new EventEmitter();
     Object.assign(child, { command, args, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => {} });
     children.push(child); return child;
@@ -16,6 +16,19 @@ function fixture(t) {
 }
 const reply = (child, value) => child.stdout.write(JSON.stringify(value) + '\n');
 const request = child => JSON.parse(child.stdin.read().toString().split('\n')[0]);
+test('bundled worker recognizes and shuts down without invoking a nested container engine', async t => {
+  const embedded = { python: '/opt/voxtux/bin/python', script: '/app/src/parakeet.py', models: '/models/parakeet-v3' };
+  const { worker, children } = fixture(t, embedded);
+  const result = worker.recognize(Buffer.alloc(44));
+  const child = children[0];
+  assert.equal(child.command, embedded.python);
+  assert.deepEqual(child.args, [embedded.script, '--model-dir', embedded.models, '--threads', '4', '--worker']);
+  reply(child, { ready: true, protocol: 1 }); await tick();
+  reply(child, { id: request(child).id, text: 'Inside Podman.' });
+  assert.equal(await result, 'Inside Podman.');
+  worker.close();
+  assert.equal(children.length, 1, 'No docker rm or nested container process');
+});
 test('warm engine is reused; cancelled preview cannot consume or overwrite the final result', async t => {
   const { worker, children } = fixture(t);
   const controller = new AbortController();

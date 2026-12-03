@@ -37,12 +37,12 @@ try {
   const main = app.windows().find(page => page.url().endsWith('/index.html'));
   const sink = `voxtux_desktop_${process.pid}`;
   audioModule = execFileSync('pactl', ['load-module', 'module-null-sink', `sink_name=${sink}`, 'rate=16000', 'channels=1'], { encoding: 'utf8' }).trim();
-  await app.evaluate((_electron, { target, speechModel }) => {
+  await app.evaluate((_electron, { target, speechModel, backend }) => {
     const { service, store } = global.voxtuxTest;
-    store.settings({ speechModel, backend: 'docker', language: speechModel === 'parakeet-v3' ? 'auto' : 'en', autoPaste: true, copyOnComplete: false });
+    store.settings({ speechModel, backend, language: speechModel === 'parakeet-v3' ? 'auto' : 'en', autoPaste: true, copyOnComplete: false });
     const original = service.spawnProcess;
     service.spawnProcess = (command, args, options) => original(command, command === 'pw-record' ? [...args.slice(0, -1), '--target', target, '-P', '{"stream.capture.sink":true}', '-'] : args, options);
-  }, { target: sink, speechModel: process.env.VOXTUX_MODEL || 'whisper-base' });
+  }, { target: sink, speechModel: process.env.VOXTUX_MODEL || 'whisper-base', backend: process.env.VOXTUX_BACKEND || 'docker' });
   await app.evaluate(() => global.voxtuxTest.service.prepare());
   // Native, isolated text target. Every synthetic key is sent only after this
   // window reports focus. The room microphone and real user documents are unused.
@@ -102,7 +102,7 @@ try {
   assert.ok(layout.every((rect, index) => !index || rect.x >= layout[index - 1].right), 'Cancel, waveform, words, time, and confirm follow the reference order');
   assert.ok(layout[0].width <= 24 && layout[4].width <= 24, 'Compact controls');
   await until(() => app.evaluate(() => global.voxtuxTest.service.state.elapsed >= 0.6), 'audio graph ready');
-  player = spawn('pw-play', ['--target', sink, path.join(root, '.runtime/whisper.cpp/samples/jfk.wav')]);
+  player = spawn('pw-play', ['--target', sink, (process.env.WHISPER_SAMPLE || path.join(root, '.runtime/whisper.cpp/samples/jfk.wav'))]);
   const previewStarted = Date.now();
   const playback = once(player, 'close');
   await until(() => app.evaluate(() => Boolean(global.voxtuxTest.service.state.partialText)), 'live words before stopping', 20000);
@@ -112,7 +112,7 @@ try {
   assert.equal(await field.inputValue(), 'Before | after', 'Preview is not pasted');
   assert.match(await recorder.locator('#label').innerText(), /[a-z]{3}/i);
   await recorder.waitForFunction(() => window.panelState?.level > 0.1, undefined, { polling: 100 });
-  const captures = path.join(root, 'test-results'); mkdirSync(captures, { recursive: true });
+  const captures = process.env.VOXTUX_TEST_RESULTS || path.join(root, 'test-results'); mkdirSync(captures, { recursive: true });
   writeFileSync(path.join(captures, 'recorder-top.png'), Buffer.from(await app.evaluate(async ({ BrowserWindow }) => Array.from((await BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/panel.html')).webContents.capturePage()).toPNG()))));
   await playback; player = undefined;
   const stoppedAt = Date.now();
@@ -121,7 +121,7 @@ try {
   timings.shortcutToInsertionSeconds = (Date.now() - stoppedAt) / 1000;
   const state = await app.evaluate(() => global.voxtuxTest.snapshot());
   assert.equal(state.entries.length, 1);
-  assert.equal(state.entries[0].backend, 'docker');
+  assert.equal(state.entries[0].backend, process.env.VOXTUX_BACKEND || 'docker');
   assert.equal(state.entries[0].speechModel, process.env.VOXTUX_MODEL || 'whisper-base');
   console.log('Tested model:', state.entries[0].model, 'final inference:', state.entries[0].processingSeconds, 'seconds');
   assert.match(state.entries[0].text, /ask not what your country can do for you/i);
@@ -149,7 +149,7 @@ try {
   await field.evaluate(element => element.setSelectionRange(element.value.length, element.value.length));
   await gesture('double');
   await until(() => app.evaluate(() => global.voxtuxTest.service.state.elapsed >= 0.6 && global.voxtuxTest.service.state.phase === 'recording'), 'confirm-button recording');
-  player = spawn('pw-play', ['--target', sink, path.join(root, '.runtime/whisper.cpp/samples/jfk.wav')]);
+  player = spawn('pw-play', ['--target', sink, (process.env.WHISPER_SAMPLE || path.join(root, '.runtime/whisper.cpp/samples/jfk.wav'))]);
   const shortPlayback = once(player, 'close');
   await delay(4000); player.kill(); await shortPlayback; player = undefined;
   const checkmark = await recorder.locator('#stop').boundingBox();
@@ -222,7 +222,7 @@ try {
   }
   execFileSync('xdotool', ['mousemove', mouseBefore.X, mouseBefore.Y]);
   console.log(`PASS: physical Finish clicks on all ${displays.length} monitors stay below COSMIC panels and preserve target focus.`);
-  const output = path.join(root, 'test-results'); mkdirSync(output, { recursive: true });
+  const output = process.env.VOXTUX_TEST_RESULTS || path.join(root, 'test-results'); mkdirSync(output, { recursive: true });
   writeFileSync(path.join(output, 'automatic-insertion.png'), Buffer.from(await targetApp.evaluate(async () => Array.from((await global.target.webContents.capturePage()).toPNG()))));
   console.log('PASS: top-centered recorder, live words before stop, reference layout, Cancel and Confirm buttons; all desktop integration checks passed.');
   writeFileSync(path.join(output, 'latency.json'), JSON.stringify(timings, null, 2));

@@ -5,8 +5,9 @@ const { createInterface } = require('node:readline');
 // A single isolated, network-free engine stays loaded between utterances.
 // WAV bytes never touch disk. Requests are serial; final work outranks previews.
 class ParakeetWorker {
-  constructor({ spawnProcess = spawn } = {}) {
+  constructor({ spawnProcess = spawn, embedded = null } = {}) {
     this.spawnProcess = spawnProcess;
+    this.embedded = embedded;
     this.queue = [];
   }
   warm() {
@@ -15,12 +16,14 @@ class ParakeetWorker {
       this.readyResolve = resolve; this.readyReject = reject;
     });
     const promise = this.starting;
-    this.name = `voxtux-warm-${randomUUID()}`;
-    const child = this.spawnProcess('docker', ['run', '--rm', '--pull=never', '--network=none', '--read-only', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=96', '--memory=2g', '--cpus=4', '--user=65534:65534', '--name', this.name, '-i', 'voxtux-parakeet:0.2.0', '--threads', '4', '--worker'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    this.name = this.embedded ? null : `voxtux-warm-${randomUUID()}`;
+    const command = this.embedded ? this.embedded.python : 'docker';
+    const args = this.embedded ? [this.embedded.script, '--model-dir', this.embedded.models, '--threads', '4', '--worker'] : ['run', '--rm', '--pull=never', '--network=none', '--read-only', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=96', '--memory=2g', '--cpus=4', '--user=65534:65534', '--name', this.name, '-i', 'voxtux-parakeet:0.2.0', '--threads', '4', '--worker'];
+    const child = this.spawnProcess(command, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     this.child = child;
     let errors = '';
     const fail = error => { if (this.child === child) this.close(error); };
-    this.startTimer = setTimeout(() => fail(new Error('Parakeet startup timed out. Check Docker.')), 60000);
+    this.startTimer = setTimeout(() => fail(new Error('Parakeet startup timed out. Check the speech engine.')), 60000);
     this.lines = createInterface({ input: child.stdout });
     this.lines.on('line', line => {
       if (this.child !== child) return;
@@ -35,7 +38,7 @@ class ParakeetWorker {
         this.active = null;
         request.finish(response.error ? new Error(response.error) : null, response.text || '');
         this.drain();
-      } catch { fail(new Error('Invalid Parakeet worker response. Rebuild the Parakeet Docker image.')); }
+      } catch { fail(new Error('Invalid Parakeet worker response. Rebuild the speech engine image.')); }
     });
     child.stderr.on('data', chunk => { errors = (errors + chunk).slice(-2000); });
     child.stdin.on('error', error => fail(error));

@@ -218,6 +218,19 @@ test('model settings preserve legacy history and reject incompatible Parakeet op
   assert.equal(store.value.settings.language, 'ne');
 });
 
+test('bundled Parakeet requires its complete model and does not depend on Docker readiness', t => {
+  const { store, service, directory } = fixture(t);
+  store.settings({ speechModel: 'parakeet-v3', backend: 'bundled', language: 'auto' });
+  assert.equal(service.status().ready, false);
+  assert.throws(() => service.assertReady(), /Rebuild the app/);
+  service.embeddedParakeet = { models: directory };
+  for (const file of ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']) fs.writeFileSync(path.join(directory, file), 'fixture');
+  assert.equal(service.status().ready, true);
+  assert.equal(service.status().engineError, '');
+  fs.unlinkSync(path.join(directory, 'tokens.txt'));
+  assert.equal(service.status().ready, false);
+});
+
 test('Parakeet uses the correct offline container for preview and final, with accurate history metadata', async t => {
   const { store, service, captures, engines } = fixture(t);
   store.settings({ speechModel: 'parakeet-v3', backend: 'docker', language: 'auto' });

@@ -9,6 +9,7 @@ test('desktop installation is scoped to its own entry and autostart is opt-in', 
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'assets'));
   fs.writeFileSync(path.join(root, 'voxtux'), '#!/bin/sh\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(root, 'voxtux-container'), '#!/bin/sh\n', { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'assets/icon.png'), 'fixture');
   const options = { root, data: path.join(root, 'data'), config: path.join(root, 'config') };
   const files = install(options);
@@ -17,6 +18,9 @@ test('desktop installation is scoped to its own entry and autostart is opt-in', 
   assert.match(fs.readFileSync(files[0], 'utf8'), /Name=VoxTux/);
   const all = install({ ...options, autostart: true });
   assert.match(fs.readFileSync(all[1], 'utf8'), /--background/);
+  install({ ...options, container: true, autostart: true });
+  assert.match(fs.readFileSync(all[0], 'utf8'), /voxtux-container/);
+  assert.match(fs.readFileSync(all[1], 'utf8'), /voxtux-container.* --background/);
   assert.throws(() => desktopEntry('/tmp/path\nExec=bad'), /newline/);
   assert.throws(() => desktopEntry('/tmp/100% voice'), /percent sign/);
 });

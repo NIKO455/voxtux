@@ -16,8 +16,9 @@ try {
   // microphone is opened and nothing is played through the user's speakers.
   moduleId = execFileSync('pactl', ['load-module', 'module-null-sink', `sink_name=${target}`, 'rate=16000', 'channels=1'], { encoding: 'utf8' }).trim();
   const speechModel = process.env.VOXTUX_MODEL || 'whisper-base';
-  const store = new core.Store(profile); store.settings({ speechModel, language: speechModel === 'parakeet-v3' ? 'auto' : 'en', backend: 'docker' });
-  service = new core.Dictation({ store, engine: path.join(root, '.runtime/whisper.cpp/build/bin/whisper-cli'), model: path.join(root, '.runtime/models/ggml-base.bin'), spawnProcess: (command, args, options) => {
+  const backend = process.env.VOXTUX_BACKEND || 'docker';
+  const store = new core.Store(profile); store.settings({ speechModel, language: speechModel === 'parakeet-v3' ? 'auto' : 'en', backend });
+  service = new core.Dictation({ store, engine: process.env.WHISPER_ENGINE || path.join(root, '.runtime/whisper.cpp/build/bin/whisper-cli'), model: process.env.WHISPER_MODEL || path.join(root, '.runtime/models/ggml-base.bin'), embeddedParakeet: process.env.VOXTUX_CONTAINER === '1' ? { python: '/opt/voxtux/bin/python', script: path.join(root, 'src/parakeet.py'), models: '/models/parakeet-v3' } : null, spawnProcess: (command, args, options) => {
     if (command === 'pw-record') args = [...args.slice(0, -1), '--target', target, '-P', '{"stream.capture.sink":true}', '-'];
     return spawn(command, args, options);
   } });
@@ -34,7 +35,7 @@ try {
     };
     service.on('change', listener);
   });
-  player = spawn('pw-play', ['--target', target, path.join(root, '.runtime/whisper.cpp/samples/jfk.wav')]);
+  player = spawn('pw-play', ['--target', target, (process.env.WHISPER_SAMPLE || path.join(root, '.runtime/whisper.cpp/samples/jfk.wav'))]);
   const [exitCode] = await once(player, 'close'); assert.equal(exitCode, 0);
   await service.stop();
   assert.equal(service.state.phase, 'idle', service.state.message);
@@ -42,7 +43,7 @@ try {
   assert.match(store.value.entries[0].text, /ask not what your country can do for you/i);
   await service.start(); service.cancel();
   assert.equal(store.value.entries.length, 1);
-  console.log(JSON.stringify({ result: 'PASS', model: store.value.entries[0].model, pipeline: 'pw-play → private PipeWire sink → pw-record → Docker → saved history', duration: store.value.entries[0].duration, peak, text: store.value.entries[0].text }));
+  console.log(JSON.stringify({ result: 'PASS', model: store.value.entries[0].model, pipeline: `pw-play → private PipeWire sink → pw-record → ${backend} → saved history`, duration: store.value.entries[0].duration, peak, text: store.value.entries[0].text }));
 } finally {
   service?.dispose(); player?.kill();
   if (moduleId) execFileSync('pactl', ['unload-module', moduleId]);

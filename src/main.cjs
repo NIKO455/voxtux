@@ -9,6 +9,7 @@ const { CosmicShortcut, shortcutLabel } = require('./shortcuts.cjs');
 
 const root = path.resolve(__dirname, '..');
 const testing = process.env.VOXTUX_TEST === '1';
+const containerized = process.env.VOXTUX_CONTAINER === '1';
 const desktopEnabled = !testing || process.env.VOXTUX_TEST_DESKTOP === '1';
 app.setName('VoxTux');
 if (testing && process.env.VOXTUX_TEST_DATA) app.setPath('userData', process.env.VOXTUX_TEST_DATA);
@@ -19,7 +20,7 @@ let recorderDisplayId;
 let cosmicShortcut;
 const recorderSize = { width: 456, height: 48 };
 const shellQuote = value => `'${value.replace(/'/g, `'\\''`)}'`;
-const command = `${shellQuote(path.join(root, 'voxtux'))} --toggle`;
+const command = `${shellQuote(process.env.VOXTUX_HOST_LAUNCHER || path.join(root, 'voxtux'))} --toggle`;
 const icon = path.join(root, 'assets/icon.png');
 
 function trusted(url) {
@@ -33,7 +34,7 @@ function protect(window) {
   window.webContents.session.setPermissionCheckHandler(() => false);
 }
 function snapshot() {
-  return { ...service.status(), entries: store.value.entries, settings: store.value.settings, shortcutLabel: shortcutLabel(store.value.settings.shortcut), customShortcutAvailable: /cosmic/i.test(process.env.XDG_CURRENT_DESKTOP || ''), shortcutAvailable: Boolean(shortcut?.ready), shortcutCommand: command, dataDirectory: app.getPath('userData'), session: process.env.XDG_SESSION_TYPE || 'unknown', desktop: process.env.XDG_CURRENT_DESKTOP || 'Linux', version: app.getVersion() };
+  return { ...service.status(), containerized, entries: store.value.entries, settings: store.value.settings, shortcutLabel: shortcutLabel(store.value.settings.shortcut), customShortcutAvailable: /cosmic/i.test(process.env.XDG_CURRENT_DESKTOP || ''), shortcutAvailable: Boolean(shortcut?.ready), shortcutCommand: command, dataDirectory: app.getPath('userData'), session: process.env.XDG_SESSION_TYPE || 'unknown', desktop: process.env.XDG_CURRENT_DESKTOP || 'Linux', version: app.getVersion() };
 }
 function startShortcut() {
   shortcut?.stop();
@@ -52,7 +53,12 @@ function showMain() {
   mainWindow.show(); mainWindow.focus();
 }
 async function checkDocker() {
-  [service.dockerReady, service.parakeetReady] = await Promise.all(['voxtux-engine:0.1.0', 'voxtux-parakeet:0.2.0'].map(image => new Promise(resolve => execFile('docker', ['image', 'inspect', image], { timeout: 5000 }, error => resolve(!error)))));
+  if (containerized) return;
+  service.dockerError = '';
+  [service.dockerReady, service.parakeetReady] = await Promise.all(['voxtux-engine:0.1.0', 'voxtux-parakeet:0.2.0'].map(image => new Promise(resolve => execFile('docker', ['image', 'inspect', image], { timeout: 5000 }, error => {
+    if (error?.code === 'ENOENT') service.dockerError = 'Docker is not installed. Use the Podman app launcher, or choose Whisper Base with Local process.';
+    resolve(!error);
+  }))));
 }
 function positionPanel(retainDisplay = false) {
   const display = (retainDisplay && screen.getAllDisplays().find(item => item.id === recorderDisplayId)) || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
@@ -94,13 +100,19 @@ else {
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     store = new Store(app.getPath('userData'));
+    if (containerized) {
+      store.settings({ backend: 'bundled', ...(!fs.existsSync(store.file) ? { speechModel: 'parakeet-v3', language: 'auto' } : {}) });
+      const files = path.join(app.getPath('userData'), 'Files');
+      fs.mkdirSync(files, { recursive: true, mode: 0o700 });
+      app.setPath('documents', files);
+    }
     const quote = shellQuote;
-    const testCommand = ['env', '-u', 'ELECTRON_RUN_AS_NODE', 'VOXTUX_TEST=1', 'VOXTUX_TEST_DESKTOP=1', `VOXTUX_TEST_DATA=${app.getPath('userData')}`, process.execPath, root, '--ozone-platform=x11', '--toggle'].map(quote).join(' ');
+    const testCommand = [...(containerized && process.env.VOXTUX_TEST_CONTAINER_NAME ? ['podman', 'exec', process.env.VOXTUX_TEST_CONTAINER_NAME] : []), 'env', '-u', 'ELECTRON_RUN_AS_NODE', 'VOXTUX_TEST=1', 'VOXTUX_TEST_DESKTOP=1', `VOXTUX_TEST_DATA=${app.getPath('userData')}`, process.execPath, root, '--ozone-platform=x11', '--toggle'].map(quote).join(' ');
     cosmicShortcut = new CosmicShortcut({
       file: testing && process.env.VOXTUX_TEST_COSMIC !== '1' ? path.join(app.getPath('userData'), 'cosmic-shortcuts') : path.join(app.getPath('home'), '.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom'),
       defaults: '/usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults', command: testing ? testCommand : command,
     });
-    service = new Dictation({ store, engine: path.join(root, '.runtime/whisper.cpp/build/bin/whisper-cli'), model: path.join(root, '.runtime/models/ggml-base.bin') });
+    service = new Dictation({ store, engine: process.env.WHISPER_ENGINE || path.join(root, '.runtime/whisper.cpp/build/bin/whisper-cli'), model: process.env.WHISPER_MODEL || path.join(root, '.runtime/models/ggml-base.bin'), embeddedParakeet: containerized ? { python: '/opt/voxtux/bin/python', script: path.join(__dirname, 'parakeet.py'), models: '/models/parakeet-v3' } : null });
     await checkDocker();
     if (!testing && !fs.existsSync(store.file)) {
       if (service.parakeetReady) store.settings({ backend: 'docker', speechModel: 'parakeet-v3', language: 'auto' });
@@ -157,6 +169,7 @@ else {
     handle('show-main', showMain);
     handle('settings', async patch => {
       if (service.job || delivering) throw new Error('Finish or cancel the recording before changing settings.');
+      if (containerized && Object.hasOwn(patch, 'backend')) patch = { ...patch, backend: 'bundled' };
       const settings = store.settings(patch, false);
       let rollback;
       if (Object.hasOwn(patch, 'shortcut')) {
@@ -182,12 +195,12 @@ else {
       if (result.response === 1) { store.remove(id); send('refresh'); }
     });
     handle('export', async () => {
-      const result = await dialog.showSaveDialog(mainWindow, { defaultPath: `VoxTux-${new Date().toISOString().slice(0, 10)}.txt`, filters: [{ name: 'Text', extensions: ['txt'] }] });
+      const result = await dialog.showSaveDialog(mainWindow, { defaultPath: path.join(app.getPath('documents'), `VoxTux-${new Date().toISOString().slice(0, 10)}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }] });
       if (!result.canceled && result.filePath) fs.writeFileSync(result.filePath, store.value.entries.map(entry => `${entry.createdAt}\n${entry.text}`).join('\n\n'), { mode: 0o600 });
     });
     handle('import', async () => {
       service.assertReady();
-      const result = await dialog.showOpenDialog(mainWindow, { title: 'Transcribe a WAV file', properties: ['openFile'], filters: [{ name: 'WAV audio', extensions: ['wav'] }] });
+      const result = await dialog.showOpenDialog(mainWindow, { title: 'Transcribe a WAV file', defaultPath: app.getPath('documents'), properties: ['openFile'], filters: [{ name: 'WAV audio', extensions: ['wav'] }] });
       if (!result.canceled) void service.importFile(result.filePaths[0]).catch(error => service.update({ phase: 'error', message: error.message }));
     });
     handle('data-folder', () => shell.openPath(app.getPath('userData')));

@@ -45,7 +45,7 @@ class Store {
       settings.speechModel = patch.speechModel;
     }
     if (Object.hasOwn(patch, 'backend')) {
-      if (!['local', 'docker'].includes(patch.backend)) throw new Error('Unsupported speech backend.');
+      if (!['local', 'docker', 'bundled'].includes(patch.backend)) throw new Error('Unsupported speech backend.');
       settings.backend = patch.backend;
     }
     if (Object.hasOwn(patch, 'language')) {
@@ -61,7 +61,7 @@ class Store {
       settings.autoPaste = patch.autoPaste;
     }
     if (settings.speechModel === 'parakeet-v3') {
-      if (settings.backend !== 'docker') throw new Error('Parakeet V3 runs in Docker. Select Docker, or use Whisper Base for a local process.');
+      if (!['docker', 'bundled'].includes(settings.backend)) throw new Error('Parakeet V3 runs in a container. Select Docker, or use Whisper Base for a local process.');
       if (settings.language !== 'auto') throw new Error('Parakeet V3 detects its supported languages automatically. Select automatic detection, or use Whisper for a language hint.');
     }
     if (persist) this.write({ ...this.value, settings });
@@ -104,26 +104,30 @@ function rms(pcm) {
 }
 
 class Dictation extends EventEmitter {
-  constructor({ store, engine, model, spawnProcess = spawn }) {
+  constructor({ store, engine, model, spawnProcess = spawn, embeddedParakeet = null }) {
     super();
     Object.assign(this, { store, engine, model, spawnProcess });
-    this.worker = new ParakeetWorker({ spawnProcess });
+    this.embeddedParakeet = embeddedParakeet;
+    this.worker = new ParakeetWorker({ spawnProcess, embedded: embeddedParakeet });
     this.state = { phase: 'idle', level: 0, elapsed: 0, message: '', latestId: null, partialText: '', previewUnavailable: false };
     this.job = null;
   }
   status() {
     const { speechModel, backend } = this.store.value.settings;
-    const ready = speechModel === 'parakeet-v3' ? backend === 'docker' && Boolean(this.parakeetReady) : backend === 'docker' ? Boolean(this.dockerReady) : fs.existsSync(this.engine) && fs.existsSync(this.model);
-    return { ...this.state, ready, modelName: SPEECH_MODELS[speechModel]?.name || 'Unknown model' };
+    const parakeetReady = backend === 'bundled' ? Boolean(this.embeddedParakeet) && ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'].every(file => fs.existsSync(path.join(this.embeddedParakeet.models, file))) : backend === 'docker' && Boolean(this.parakeetReady);
+    const ready = speechModel === 'parakeet-v3' ? parakeetReady : backend === 'docker' ? Boolean(this.dockerReady) : fs.existsSync(this.engine) && fs.existsSync(this.model);
+    const engineError = !ready && backend === 'bundled' ? 'Bundled speech files are unavailable. Rebuild the app with ./voxtux-container --build.' : !ready && backend === 'docker' ? this.dockerError || '' : '';
+    return { ...this.state, ready, engineError, modelName: SPEECH_MODELS[speechModel]?.name || 'Unknown model' };
   }
   update(patch) { Object.assign(this.state, patch); this.emit('change', this.status()); }
   prepare() {
-    if (this.store.value.settings.speechModel === 'parakeet-v3' && this.parakeetReady) return this.worker.warm();
+    if (this.store.value.settings.speechModel === 'parakeet-v3' && this.status().ready) return this.worker.warm();
     this.worker.close();
     return Promise.resolve();
   }
   dispose() { this.cancel(); this.worker.close(); }
   assertReady() {
+    if (this.status().engineError) throw new Error(this.status().engineError);
     if (!this.status().ready && this.store.value.settings.speechModel === 'parakeet-v3') throw new Error('Start Docker and install Parakeet V3: npm run setup:parakeet, then docker compose build parakeet.');
     if (!this.status().ready) throw new Error(this.store.value.settings.backend === 'docker' ? 'Start Docker and build the voxtux-engine:0.1.0 image. You can also select the local engine in Settings.' : 'Install the offline engine first: run npm run setup in the VoxTux repository.');
     if (this.job) throw new Error('A recording or transcription is already in progress.');
@@ -134,7 +138,9 @@ class Dictation extends EventEmitter {
     const job = { kind: 'microphone', chunks: [], bytes: 0, cancelled: false, stopping: false, error: '', lastMeter: 0, lastSpeechBytes: 0, lastPreviewBytes: 0 };
     this.job = job;
     this.update({ phase: 'starting', elapsed: 0, level: 0, message: '', latestId: null, partialText: '', previewUnavailable: false });
-    const child = this.spawnProcess('pw-record', ['--raw', '--rate', '16000', '--channels', '1', '--format', 's16', '--media-role', 'Communication', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    // A '-' destination streams raw PCM, including on PipeWire 0.3 which has
+    // no --raw option (the desktop container uses Debian's stable client).
+    const child = this.spawnProcess('pw-record', ['--rate', '16000', '--channels', '1', '--format', 's16', '--media-role', 'Communication', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
     job.child = child;
     job.done = new Promise(resolve => {
       child.on('error', error => { job.error = error.message; resolve(-1); });

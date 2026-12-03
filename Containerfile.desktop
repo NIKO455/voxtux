@@ -1,0 +1,37 @@
+FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS whisper
+RUN apt-get update && apt-get install -y --no-install-recommends cmake g++ make && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY .runtime/whisper.cpp/ ./
+RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF \
+    && cmake --build build --target whisper-cli -j 2
+
+FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 python3-venv libgomp1 pipewire-bin pulseaudio-utils wtype systemd dbus \
+    libgtk-3-0 libnss3 libasound2 libxss1 libgbm1 libdrm2 libatk-bridge2.0-0 \
+    libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libxfixes3 libxkbcommon0 \
+    libpango-1.0-0 libcairo2 libcups2 fonts-dejavu-core xdotool \
+    && rm -rf /var/lib/apt/lists/* && python3 -m venv /opt/voxtux
+COPY requirements-parakeet.txt /opt/requirements.txt
+RUN /opt/voxtux/bin/pip install --no-cache-dir --only-binary=:all: -r /opt/requirements.txt
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci && node node_modules/electron/install.js && npm cache clean --force
+COPY --from=whisper /build/build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY .runtime/whisper.cpp/LICENSE /usr/share/doc/whisper.cpp/LICENSE
+COPY .runtime/whisper.cpp/samples/jfk.wav /samples/jfk.wav
+COPY .runtime/models/ggml-base.bin /models/ggml-base.bin
+COPY .runtime/models/parakeet-v3/ /models/parakeet-v3/
+RUN chmod -R a+rX /models && mkdir -p /home/voxtux && chmod 1777 /home/voxtux
+COPY LICENSE NOTICE.md THIRD_PARTY_NOTICES.md /usr/share/doc/voxtux/
+COPY LICENSES/ /usr/share/doc/voxtux/licenses/
+COPY src/ src/
+COPY assets/ assets/
+COPY scripts/ scripts/
+COPY tests/ tests/
+COPY voxtux ./
+ENV VOXTUX_CONTAINER=1 HOME=/home/voxtux PYTHONDONTWRITEBYTECODE=1 \
+    WHISPER_ENGINE=/usr/local/bin/whisper-cli WHISPER_MODEL=/models/ggml-base.bin WHISPER_SAMPLE=/samples/jfk.wav \
+    OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
+USER 1000:1000
+ENTRYPOINT ["/app/voxtux"]
