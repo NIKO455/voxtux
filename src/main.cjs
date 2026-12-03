@@ -15,7 +15,7 @@ const desktopEnabled = !testing || process.env.VOXTUX_TEST_DESKTOP === '1';
 app.setName('VoxTux');
 if (testing && process.env.VOXTUX_TEST_DATA) app.setPath('userData', process.env.VOXTUX_TEST_DATA);
 const lock = app.requestSingleInstanceLock();
-let mainWindow, panel, service, store, hideTimer, shortcut, tray, dockerTimer;
+let mainWindow, panel, service, store, shortcut, tray, dockerTimer;
 let quitting = false, delivering = false, deliveryEpoch = 0, startPending = false;
 let recorderDisplayId;
 let cosmicShortcut;
@@ -135,7 +135,6 @@ else {
     service.on('change', state => {
       send('status', state);
       if (!desktopEnabled) return;
-      clearTimeout(hideTimer);
       if (nativePanel?.ready) {
         nativePanel.send({ state, settings: store.value.settings });
         return;
@@ -143,7 +142,7 @@ else {
       if (state.phase !== 'idle') {
         if (!panel.isVisible()) { positionPanel(); panel.showInactive(); }
       }
-      else hideTimer = setTimeout(() => { if (!panel.isDestroyed()) panel.hide(); }, state.message ? 3000 : 0);
+      else panel.hide();
     });
     service.on('transcript', async entry => {
       send('refresh');
@@ -246,7 +245,7 @@ else {
     else if (!process.argv.includes('--background')) mainWindow.show();
     if (testing) global.voxtuxTest = { service, store, snapshot, shortcut, toggle, nativePanel };
   }).catch(error => { dialog.showErrorBox('VoxTux could not start', error.message); app.quit(); });
-  app.on('before-quit', () => { quitting = true; deliveryEpoch++; clearTimeout(hideTimer); clearInterval(dockerTimer); shortcut?.stop(); service?.dispose(); nativePanel?.stop(); tray?.destroy(); if (testing) { try { cosmicShortcut?.apply({ mode: 'double-alt' }); } catch {} } });
+  app.on('before-quit', () => { quitting = true; deliveryEpoch++; clearInterval(dockerTimer); shortcut?.stop(); service?.dispose(); nativePanel?.stop(); tray?.destroy(); if (testing) { try { cosmicShortcut?.apply({ mode: 'double-alt' }); } catch {} } });
   process.on('SIGTERM', () => app.quit());
   app.on('window-all-closed', () => app.quit());
 }

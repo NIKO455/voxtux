@@ -36,7 +36,6 @@ class Recorder:
         self.settings = {}
         self.monitor = Gdk.Display.get_default().get_monitor(0)
         self.margin = 56
-        self.hide_timer = None
         self.target = None
         self.pointer = None
         self.clicks = []
@@ -158,16 +157,9 @@ class Recorder:
         self.text(cr, f'{int(elapsed // 60)}:{int(elapsed % 60):02d}', 370, 20, 28, 11, Pango.Alignment.RIGHT)
         return False
 
-    def hide(self):
-        self.hide_timer = None
-        self.window.hide()
-        return False
-
     def update(self, message):
         self.state = message['state']
         self.settings = message.get('settings', self.settings)
-        if self.hide_timer:
-            GLib.source_remove(self.hide_timer); self.hide_timer = None
         if not self.window.get_visible():
             # Let Wayland choose the focused output. XWayland's pointer position
             # can be stale while the destination is a native Wayland app.
@@ -182,9 +174,9 @@ class Recorder:
         self.buttons['cancel'].get_accessible().set_name(cancel_label)
         self.buttons['finish'].set_sensitive(phase not in ('starting', 'stopping', 'transcribing'))
         if phase == 'idle':
-            self.hide_timer = GLib.timeout_add(3000, self.hide) if self.state.get('message') else None
-            if not self.hide_timer:
-                self.hide()
+            # Completion messages belong in the dashboard. Keeping a finished
+            # recording here looks frozen, and later delivery updates prolonged it.
+            self.window.hide()
         elif not self.window.get_visible():
             self.window.show_all()
         self.canvas.queue_draw()

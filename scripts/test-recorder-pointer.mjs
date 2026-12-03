@@ -74,12 +74,13 @@ try {
   const started = Date.now(); await command('click');
   await until(() => app.evaluate(() => global.voxtuxTest.service.state.message === 'Inserted at your cursor'), 'real click finishes and inserts');
   const after = await inspect();
+  assert.equal(after.visible, false, 'Recorder is already hidden when insertion finishes');
   const transcript = await app.evaluate(() => global.voxtuxTest.store.value.entries[0].text);
   assert.equal(after.text, transcript);
   assert.match(after.text, /ask not what your country can do for you/i);
   assert.equal(after.targetFocused, true);
   assert.deepEqual(after.clicks, ['finish']);
-  console.log(`PASS: physical native ✓ click, full recognition, exact automatic insertion, preserved focus (${(Date.now() - started) / 1000}s).`);
+  console.log(`PASS: physical native ✓ click, full recognition, exact automatic insertion, prompt recorder dismissal, preserved focus (${(Date.now() - started) / 1000}s).`);
   await app.evaluate(() => global.voxtuxTest.service.start());
   await until(() => app.evaluate(() => global.voxtuxTest.service.state.phase === 'recording'), 'cancel capture');
   const cancel = await inspect(); await move(cancel.bounds.x + 28, cancel.bounds.y + 20);

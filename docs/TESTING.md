@@ -87,4 +87,14 @@ The recording and desktop tests need writable `/dev/uinput` for a disposable tes
 
 On Pop!_OS/COSMIC with rootless Podman 4.9.3, the container recording test passed. One fixture produced live text after 2.36 seconds and a final saved result 1.18 seconds after stopping. Keyboard-device access, the configured system microphone, and the active/unlocked session were also detected inside the container. The older Electron/XWayland insertion test failed to activate its temporary target window; it is retained to track that backend.
 
-The Podman app now uses the native GTK layer-shell recorder. `--test-pointer` uses real uinput pointer events and a temporary native Wayland text field. It verifies ✓ ends capture and inserts the exact final transcript while preserving keyboard focus, and × cancels/hides without another history entry or insertion. This passed on the tested COSMIC session, with about 1.48 seconds from native ✓ click to insertion. It does not establish reliability in every application or compositor. This test briefly takes over a monitor and pointer; run it only while nobody is typing or moving the mouse. All audio is a public fixture routed through a private sink, and its profile is disposable.
+The Podman app now uses the native GTK layer-shell recorder. `--test-pointer` uses real uinput pointer events and a temporary native Wayland text field. It verifies ✓ ends capture and inserts the exact final transcript while preserving keyboard focus, and × cancels/hides without another history entry or insertion. This passed on the tested COSMIC session, with about 1.41 seconds from native ✓ click to insertion. It does not establish reliability in every application or compositor. This test briefly takes over a monitor and pointer; run it only while nobody is typing or moving the mouse. All audio is a public fixture routed through a private sink, and its profile is disposable.
+
+The recorder now hides as soon as transcription completes. The old three-second success-message timer made it look stuck after insertion, and subsequent status updates restarted the delay. The pointer test also checks that the recorder is already hidden when insertion finishes.
+
+With the app running, test the actual GTK overlay's lifecycle without moving the pointer, taking keyboard focus, or recording audio:
+
+```sh
+podman exec voxtux-desktop python3 -B /app/tests/test_native_panel.py
+```
+
+All four lifecycle checks passed on COSMIC: completion dismisses within 250 ms, late idle updates leave it hidden, recording can restart, and errors remain visible until dismissed. Cancellation also hides immediately. These graphical tests run separately from the unit suite because they need a Wayland compositor and GTK layer-shell.
