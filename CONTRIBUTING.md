@@ -10,16 +10,18 @@ Use the issue forms for bugs and feature ideas. Include your distribution, deskt
 
 ## Development
 
-Fork the repository, clone your fork, and create a branch for one focused change. Follow the source setup in the README. `npm test` needs Node.js 24 and Python 3 but does not require model downloads, Docker, microphone access, or a graphical desktop.
+Fork the repository, clone your fork, and create a branch for one focused change. Follow the Rust/Podman setup in the README. Core Rust tests need Rust 1.100.1, but no models or desktop:
 
 ```sh
-npm ci
-npm test
+cargo fmt --manifest-path rust/Cargo.toml --check
+cargo test --manifest-path rust/Cargo.toml --locked --no-default-features
 ```
+
+Full desktop compilation and Clippy need GTK/WebKit development libraries; `Containerfile.rust-build` provides them. The retained JavaScript/Python compatibility suite uses Node.js 24 and Python 3 (`npm ci --ignore-scripts && npm test`).
 
 Run the additional checks appropriate to your change in [docs/TESTING.md](docs/TESTING.md). Capture/shortcut/insertion changes need real desktop verification; document what you tested and what you could not test. Engine/model changes need representative speech, quiet/silent audio, cancellation, and resource-limit checks. Do not claim language or compositor support from unit tests alone.
 
-Keep changes small, use the surrounding code style, and avoid unrelated formatting. Use `spawn`/`execFile` argument arrays rather than interpolated shell commands. Preserve cancellation, the 15-minute recording limit, duplicate-stop protection, focus behavior, and literal Unicode insertion. Audio and transcripts must not enter logs, telemetry, test artifacts, or public reports by default. Keep renderer access behind the explicit preload IPC allowlist.
+Keep changes small, use the surrounding code style, and avoid unrelated formatting. Use Rust `Command` or JavaScript `spawn`/`execFile` argument arrays rather than interpolated shell commands. Preserve cancellation, the 15-minute recording limit, duplicate-stop protection, focus behavior, and literal Unicode insertion. Audio and transcripts must not enter logs, telemetry, test artifacts, or public reports by default. Keep dashboard access behind both the Rust and JavaScript bridge allowlists; never expose internal or test RPC in production.
 
 Do not commit dependencies, model weights, private recordings, personal history, `.env` files, secrets, or generated build output. Keep lockfiles and relevant notices in sync when changing dependencies. New runtime dependencies should have a clear purpose and compatible licensing.
 

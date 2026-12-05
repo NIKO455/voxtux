@@ -15,4 +15,5 @@ history.json
 *.onnx
 *.bin
 dist/
+rust/target/
 .DS_Store

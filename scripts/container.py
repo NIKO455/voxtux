@@ -9,7 +9,7 @@ import time
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = 'localhost/voxtux-desktop:0.1.0'
+IMAGE = 'localhost/voxtux-desktop:0.2.0'
 NAME = 'voxtux-desktop'
 LABEL = 'io.voxtux.desktop'
 
@@ -32,13 +32,14 @@ def launch_args(profile=None, test=False):
     private_runtime = runtime / ('voxtux-runtime-' + profile.name)
     private_runtime.mkdir(parents=True, exist_ok=True, mode=0o700)
     args = ['--hostname=voxtux-desktop', '--userns=keep-id', '--user', f'{uid}:{gid}', '--group-add=keep-groups',
-            '--network=none', '--cap-drop=ALL', '--cap-add=SYS_CHROOT', '--security-opt=no-new-privileges',
+            '--network=none', '--cap-drop=ALL', '--security-opt=no-new-privileges',
             '--read-only', '--pids-limit=512', '--memory=4g', '--shm-size=256m',
             '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m',
             '--tmpfs', '/home/voxtux:rw,nosuid,nodev,mode=1777,size=64m',
             '--volume', f'{private_runtime}:{runtime}:rw',
             '--volume', f'{profile}:/home/voxtux/.config/VoxTux:rw',
             '--env', f'XDG_RUNTIME_DIR={runtime}', '--env', 'XDG_CONFIG_HOME=/home/voxtux/.config',
+            '--env', 'XDG_CACHE_HOME=/home/voxtux/.cache',
             '--env', f'VOXTUX_HOST_LAUNCHER={ROOT / "voxtux-container"}']
     for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_ID', 'LANG'):
         if os.environ.get(key):
@@ -49,7 +50,7 @@ def launch_args(profile=None, test=False):
             args += ['--env', f'XDG_SESSION_ID={session}']
     wayland = os.environ.get('WAYLAND_DISPLAY', 'wayland-0')
     sockets = [runtime / wayland, runtime / 'pipewire-0', runtime / 'pulse/native',
-               Path('/run/dbus/system_bus_socket'), Path('/run/systemd/system'), Path('/tmp/.X11-unix')]
+               runtime / 'at-spi', Path('/run/dbus/system_bus_socket'), Path('/run/systemd/system'), Path('/tmp/.X11-unix')]
     for source in sockets:
         if source.exists():
             args += ['--volume', f'{source}:{source}:ro']
@@ -86,21 +87,24 @@ def main():
     if os.getuid() == 0:
         raise RuntimeError('Run VoxTux as your normal desktop user, without sudo.')
     if sys.argv[1:] == ['--build']:
-        run(['podman', 'build', '-f', str(ROOT / 'Containerfile.desktop'), '-t', IMAGE, str(ROOT)])
+        run(['podman', 'build', '-f', str(ROOT / 'Containerfile.rust'), '-t', IMAGE, str(ROOT)])
         return
     options = sys.argv[1:]
-    test_scripts = {'--test-recording': 'test-container-desktop.mjs', '--test-desktop': 'test-desktop.mjs', '--test-audio': 'test-audio.mjs', '--test-pointer': 'test-recorder-pointer.mjs'}
+    test_scripts = {'--test-recording': [], '--test-long': ['--long'], '--test-desktop': ['--pointer'], '--test-audio': [], '--test-pointer': ['--pointer'], '--test-ui': ['--ui-only']}
     if len(options) == 1 and options[0] in test_scripts:
+        results = ROOT / 'test-results'
+        results.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='voxtux-container-test-') as profile:
             run(['podman', 'run', '--rm', '--name', 'voxtux-desktop-test',
-                 *launch_args(profile, test=options[0] != '--test-audio'),
+                 *launch_args(profile, test=options[0] in ('--test-pointer', '--test-desktop')),
                  '--env', 'VOXTUX_MODEL=parakeet-v3', '--env', 'VOXTUX_BACKEND=bundled',
-                 '--env', 'VOXTUX_TEST_RESULTS=/tmp/test-results',
+                 '--volume', f'{results}:/test-results:rw',
+                 '--env', 'VOXTUX_TEST_RESULTS=/test-results',
                  '--env', 'VOXTUX_TEST_CONTAINER_NAME=voxtux-desktop-test',
-                 '--entrypoint', 'node', IMAGE, 'scripts/' + test_scripts[options[0]]])
+                 '--entrypoint', 'python3', IMAGE, '/app/scripts/test-rust-desktop.py', *test_scripts[options[0]]])
         return
     if any(arg not in ('--background', '--toggle', '--quit') for arg in options):
-        raise RuntimeError('Usage: voxtux-container [--build|--background|--toggle|--quit|--test-recording|--test-desktop|--test-audio|--test-pointer]')
+        raise RuntimeError('Usage: voxtux-container [--build|--background|--toggle|--quit|--test-recording|--test-long|--test-desktop|--test-audio|--test-pointer|--test-ui]')
     runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
     with (runtime / 'voxtux-launch.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

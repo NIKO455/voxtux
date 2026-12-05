@@ -1,0 +1,45 @@
+FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS whisper
+RUN apt-get update && apt-get install -y --no-install-recommends cmake g++ make && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY .runtime/whisper.cpp/ ./
+RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF \
+    && cmake --build build --target whisper-cli -j 2
+
+FROM docker.io/library/rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS rust
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config build-essential libgtk-3-dev libgtk-layer-shell-dev libwebkit2gtk-4.1-dev libssl-dev ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app/rust
+ENV CARGO_HOME=/cargo CARGO_BUILD_JOBS=2
+COPY rust/Cargo.toml rust/Cargo.lock ./
+COPY rust/src/ ./src/
+COPY src/ui/ /app/src/ui/
+COPY assets/ /app/assets/
+RUN --mount=type=cache,target=/cargo --mount=type=cache,target=/app/rust/target \
+    cargo build --release --locked && mkdir -p /build && cp target/release/voxtux /build/voxtux
+
+FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgtk-3-0 libgtk-layer-shell0 libwebkit2gtk-4.1-0 libgomp1 \
+    pipewire-bin pulseaudio-utils wtype wl-clipboard systemd dbus xdg-utils \
+    fonts-dejavu-core python3 ca-certificates \
+    && rm -rf /var/lib/apt/lists/* && mkdir -p /home/voxtux /app/bin && chmod 1777 /home/voxtux
+COPY --from=rust /build/voxtux /app/bin/voxtux
+COPY --from=whisper /build/build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY .runtime/whisper.cpp/LICENSE /usr/share/doc/whisper.cpp/LICENSE
+COPY .runtime/whisper.cpp/samples/jfk.wav /samples/jfk.wav
+COPY .runtime/models/ggml-base.bin /models/ggml-base.bin
+COPY .runtime/models/parakeet-v3/ /models/parakeet-v3/
+RUN chmod -R a+rX /models
+COPY LICENSE NOTICE.md THIRD_PARTY_NOTICES.md /usr/share/doc/voxtux/
+COPY LICENSES/ /usr/share/doc/voxtux/licenses/
+COPY assets/ /app/assets/
+COPY scripts/ /app/scripts/
+COPY tests/ /app/tests/
+COPY voxtux /app/voxtux
+WORKDIR /app
+ENV VOXTUX_CONTAINER=1 HOME=/home/voxtux PYTHONDONTWRITEBYTECODE=1 \
+    WHISPER_ENGINE=/usr/local/bin/whisper-cli WHISPER_MODEL=/models/ggml-base.bin WHISPER_SAMPLE=/samples/jfk.wav \
+    OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
+USER 1000:1000
+ENTRYPOINT ["/app/voxtux"]

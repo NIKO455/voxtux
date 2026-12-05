@@ -14,10 +14,9 @@ fcntl.ioctl(fd, 0x5501)
 
 
 def key(code, value):
-    now = time.time()
-    sec, usec = int(now), int(now % 1 * 1000000)
-    os.write(fd, struct.pack('@llHHi', sec, usec, 1, code, value))
-    os.write(fd, struct.pack('@llHHi', sec, usec, 0, 0, 0))
+    # Let the kernel timestamp events for each reader's configured clock.
+    os.write(fd, struct.pack('@llHHi', 0, 0, 1, code, value))
+    os.write(fd, struct.pack('@llHHi', 0, 0, 0, 0, 0))
     time.sleep(0.04)
 
 
@@ -38,11 +37,15 @@ try:
             key(42, 1)
             key(42, 0)
             key(alt, 0)
-        elif command == 'super-custom':
+        elif command in ('super-custom', 'super-test'):
             key(125, 1)
             key(56, 1)
+            if command == 'super-test':
+                key(29, 1)
             key(32, 1)
             key(32, 0)
+            if command == 'super-test':
+                key(29, 0)
             key(56, 0)
             key(125, 0)
         print('done', flush=True)

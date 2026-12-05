@@ -40,4 +40,4 @@ for (const [name, size, checksum] of files) {
     renameSync(partial, destination);
   } finally { rmSync(partial, { force: true }); }
 }
-console.log('Parakeet V3 verified. Build with: docker compose build parakeet');
+console.log('Parakeet V3 verified. Build the app with: ./voxtux-container --build');

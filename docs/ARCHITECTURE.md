@@ -1,41 +1,43 @@
 # Architecture
 
-VoxTux keeps the desktop integration on the host and can isolate speech recognition in Docker. There is no application server or cloud account.
+The default app is Rust, with a native GTK3/layer-shell recorder and the existing HTML/CSS dashboard embedded in WebKitGTK. Speech runs locally in the same rootless Podman container. There is no application server or cloud account.
 
 ## Components
 
-- `src/main.cjs` owns Electron windows, the tray, trusted IPC handlers, model readiness, settings, session checks, and transcript delivery.
-- `src/preload.cjs` exposes only the permitted actions and status events to renderers. `src/ui/` contains the dashboard and compact recorder. Audio capture does not use browser microphone permissions.
-- In the Podman Wayland app, `src/native-panel.cjs` supervises `src/native-panel.py`, a GTK layer-shell recorder. Status arrives over stdin; only Finish/Cancel actions return over stdout. Keyboard interactivity is disabled, so clicking the overlay preserves the destination's keyboard focus. The Electron recorder remains the fallback for the native desktop build and renderer tests.
-- `src/core.cjs` owns recording/transcription state, WAV validation, live previews, history persistence, cancellation, and speech-backend selection.
-- `src/parakeet-worker.cjs` owns a single resident Docker worker. It serializes requests, prioritizes final work, rejects cancelled/stale responses, handles timeouts, and removes its own container on shutdown.
-- `src/parakeet.py` loads sherpa-onnx once in worker mode. It accepts length-framed WAV requests and returns JSON-line responses. Its reader can receive cancellation while a decoding thread runs; cancellation is checked between bounded segments.
-- `src/desktop.cjs` observes shortcut readiness and held modifiers, and sends final text to `wtype` over stdin. It falls back to clipboard copying when automatic insertion is unavailable.
-- `src/alt-shortcut.py` uses standard-library evdev access for bare double-tap gestures. It never grabs or re-emits keyboard input, and sends no typed text to the UI.
-- `src/shortcuts.cjs` validates custom combinations and edits only VoxTux's binding in the COSMIC custom shortcut map. It checks existing default/custom bindings before changing anything.
+- `rust/src/desktop/` owns GTK windows, tray, WebKit's restricted resource scheme and message bridge, native dialogs, settings, and text delivery. The recorder has keyboard interactivity disabled, so its buttons do not take the destination cursor.
+- `rust/src/recording.rs` coordinates capture, phrase commits, previews, stopping, cancellation, and completed transcripts on the GTK main loop. Blocking I/O and inference run in separate threads/processes.
+- `rust/src/audio.rs` validates PCM WAV files and splits speech near quiet boundaries without dropping or duplicating samples.
+- `rust/src/engine.rs` owns a resident Rust `--engine` child using sherpa-onnx 2.0.3 and INT8 Parakeet V3. It exchanges framed WAV bytes and JSON results over pipes. Whisper invokes the pinned `whisper-cli` executable over stdin.
+- `rust/src/gesture.rs` reads permitted evdev keyboards passively. It recognizes bare double taps, suppresses chords/repeats, and reports held modifiers without collecting typed text.
+- `rust/src/shortcuts.rs` validates custom combinations and edits only this app's COSMIC binding, checking existing default and custom shortcuts first.
+- `rust/src/store.rs` atomically persists version-1 history and preferences with owner-only permissions. Existing entries and unknown preferences are retained; malformed history is never silently overwritten.
+- `rust/src/process.rs` bounds child-process work and filters control characters before insertion. Clipboard commands wait for the short-lived parent, not the daemon that retains ownership of copied text.
+- `scripts/container.py` is the host launcher, using Python's standard library. The final image contains no Electron, Node runtime, or Python speech package. Python inside it supports integration tests.
 
-## Recording lifecycle
+## Recording and recognition
 
-The state moves through idle → starting → recording → stopping → transcribing → idle, or into an actionable error state. Cancel discards the current work and returns to idle. Repeated Finish requests are idempotent; they do not open a window or start another recording.
+The lifecycle is idle → starting → recording → stopping → transcribing → idle, with a visible error state when needed. Finish is idempotent. Cancel invalidates the current epoch and signals active inference so late results cannot be saved or pasted.
 
-`pw-record` supplies 16 kHz, mono, signed 16-bit PCM. The app accumulates at most 15 minutes of audio, updates the meter, and checks for speech before requesting a preview. Parakeet checks every 800 ms after at least 0.8 seconds of audio, using up to the recent eight seconds. Whisper previews check every three seconds using up to 20 seconds. Only one preview can be active at a time.
+`pw-record` supplies mono signed 16-bit PCM at 16 kHz. Capture reads continuously on its own thread and drains buffered bytes when stopping. An expected PipeWire interrupt exit is distinct from a microphone failure. Recording is bounded at 15 minutes.
 
-Preview words are provisional. They are shown in the recorder but never saved to history or inserted. Finish stops capture, cancels outstanding preview work, and transcribes the full recording. Long Parakeet input is split near quiet boundaries into segments of at most 20 seconds, preserving every sample. This limits encoder memory; it is not a streaming ASR API.
+For Parakeet, pauses of at least 500 ms after speech close a phrase, retaining 200 ms of trailing context. Continuous speech is split near a quiet point between 12 and 20 seconds. Completed phrases are decoded and cached while capture continues. Preview work uses the current tail and is never promoted into final history. Finish decodes only the remaining tail and joins it with committed phrases. Queued phrase work can still take time to finish; the app does not promise a fixed latency. The model is an offline recognizer, so chunk boundaries can affect wording and punctuation.
 
-After successful final recognition, the app saves one history entry and emits one transcript event. Microphone results can be inserted; file imports cannot. Delivery waits for held modifiers to release, checks that the session is active/unlocked and VoxTux is not focused, and filters control characters so it does not intentionally press Enter. Users must keep the intended field focused until delivery completes.
+A single inference queue prevents concurrent model calls. Work carries an epoch and cancellation token. On cancellation the native worker is killed and can be recreated for the next request. Warm-up loads Parakeet once when selected; selecting Whisper or quitting releases it. The worker receives a parent-death signal so it cannot remain after the app exits.
 
-## Model lifecycle
+Whisper retains periodic previews and full final recognition. It is a fallback, not the incremental Parakeet path. File imports are decoded and saved, never inserted automatically.
 
-Parakeet V3 uses `voxtux-parakeet:0.2.0`. The worker loads the model at startup or selection and keeps it between utterances. It has a read-only filesystem, no network, no host mounts, no capabilities, UID 65534, a 2 GB memory limit, four CPUs, and a process limit. Startup, inference, and cancellation deadlines bound failure handling. A failed worker can be restarted by the next recording. Quit or switching to Whisper releases it.
+## Delivery and focus
 
-Whisper Base uses the local `whisper-cli` process or `voxtux-engine:0.1.0`, with a new process per recognition. Container Whisper has a 1 GB memory limit and the same network/mount restrictions. Docker Desktop adds VM memory overhead beyond the model process.
+Successful recognition saves one history entry, changes the recorder to idle, and hides it immediately. Clipboard and insertion run separately, so a clipboard owner cannot hold the visible recorder open. Delivery waits for modifiers to release, requires an active/unlocked session, and refuses to type while an app-owned window is focused. Text goes to `wtype` through stdin with control characters replaced by spaces; no shell interpolation or intentional Enter key is used. If insertion is unavailable, copying provides a manual-paste fallback.
 
-Model downloads and dependency versions are pinned in setup scripts, the npm lockfile, and Python requirements. Setup verifies SHA-256 for model files and the source revision for whisper.cpp. Models are not published in the Git repository.
+The user must keep the intended field focused. Wayland does not expose a universal cross-application cursor target; support is verified on COSMIC, not every compositor.
 
-## Persistence and compatibility
+## UI and control boundary
 
-`Store` writes `history.json` atomically in Electron's user-data directory, normally `~/.config/VoxTux/`, using a private directory and owner-only file mode. It stores text, metadata, and settings, not microphone audio. The file is plaintext. Existing valid settings merge with new defaults; malformed history is preserved and produces an error rather than being silently overwritten.
+The dashboard loads only embedded allowlisted assets at `voxtux://app/index.html`, with a restrictive CSP, denied web permissions, and blocked external navigation. Both JavaScript and Rust enforce the bridge action allowlist. Native file dialogs provide selected paths; page JavaScript cannot request arbitrary filesystem reads or internal actions.
 
-On COSMIC, the launcher chooses XWayland for Electron windows because native Wayland activation can steal the destination cursor. The recorder is non-focusing and has a minimum top clearance where XWayland does not report the desktop panel's work area. The selected display is retained during capture. Actual insertion remains a Wayland operation through `wtype`.
+A private Unix socket allows subsequent launches to toggle recording, show the dashboard, or quit. Production socket clients cannot read history or execute test actions. Development RPC, snapshots, and temporary input targets require `VOXTUX_TEST=1` and a disposable profile. See SECURITY.md for container and WebKit sandbox limits.
 
-Only Pop!_OS/COSMIC has been verified end to end. Adding another desktop means testing activation, shortcuts, text insertion, device/session permissions, and cancellation together, not simply removing the compatibility check.
+## Compatibility
+
+The persisted schema remains version 1. The new runtime always uses its bundled engines; old backend preferences do not invoke Docker. The normal launcher delegates to Podman unless a native binary is installed beside it. The Electron/Python implementation remains in `src/` as a documented legacy path. Full workflow verification currently covers Pop!_OS 24.04 / COSMIC / Wayland / x86-64.

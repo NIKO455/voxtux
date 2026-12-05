@@ -2,6 +2,14 @@
 !Dockerfile
 !Dockerfile.parakeet
 !Containerfile.desktop
+!Containerfile.rust-build
+!Containerfile.rust
+!rust/
+!rust/Cargo.toml
+!rust/Cargo.lock
+!rust/src/
+!rust/src/**
+rust/target
 !package.json
 !package-lock.json
 !voxtux
