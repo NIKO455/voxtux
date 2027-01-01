@@ -32,7 +32,7 @@
     "test:desktop": "node scripts/test-desktop.mjs"
   },
   "devDependencies": {
-    "electron": "45.6.0",
+    "electron": "45.8.2",
     "playwright": "1.65.2"
   }
 }
